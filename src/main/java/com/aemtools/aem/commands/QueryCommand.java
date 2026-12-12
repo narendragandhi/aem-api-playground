@@ -53,7 +53,7 @@ public class QueryCommand implements Callable<Integer> {
             + "(repeatable), e.g. --param property=cq:tags --param property.value=geo:us")
         private List<String> params = new ArrayList<>();
 
-        @Option(names = {"-m", "--limit"}, description = "Maximum hits (0 = unbounded with guessTotal)", defaultValue = "20")
+        @Option(names = {"-m", "--limit"}, description = "Maximum hits (0 = unbounded)", defaultValue = "20")
         private int limit;
 
         @Option(names = {"--full"}, description = "Print the full Query Builder response")

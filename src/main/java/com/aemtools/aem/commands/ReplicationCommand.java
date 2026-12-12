@@ -60,11 +60,18 @@ public class ReplicationCommand implements Callable<Integer> {
                 return 0;
             }
 
-            System.out.println("Publishing content:");
-            System.out.println("  Path: " + path);
-            System.out.println("  Agent: " + agent);
-            System.out.println("(Use --mock or --dry-run for demo)");
-            return 0;
+            try {
+                new ReplicationApi(new AemApiClient()).publish(path, "publish".equals(agent) ? null : agent);
+                System.out.println("Activation started for " + path
+                    + ("publish".equals(agent) ? "" : " via agent " + agent));
+                if (CliFlags.jsonOutput) {
+                    System.out.println("{\"success\":true,\"path\":\"" + path + "\",\"action\":\"publish\"}");
+                }
+                return 0;
+            } catch (Exception e) {
+                System.err.println("Error: " + e.getMessage());
+                return 1;
+            }
         }
     }
 
@@ -93,9 +100,17 @@ public class ReplicationCommand implements Callable<Integer> {
                 return 0;
             }
 
-            System.out.println("Unpublishing content: " + path);
-            System.out.println("(Use --mock or --dry-run for demo)");
-            return 0;
+            try {
+                new ReplicationApi(new AemApiClient()).unpublish(path, null);
+                System.out.println("Deactivation started for " + path);
+                if (CliFlags.jsonOutput) {
+                    System.out.println("{\"success\":true,\"path\":\"" + path + "\",\"action\":\"unpublish\"}");
+                }
+                return 0;
+            } catch (Exception e) {
+                System.err.println("Error: " + e.getMessage());
+                return 1;
+            }
         }
     }
 
@@ -115,9 +130,26 @@ public class ReplicationCommand implements Callable<Integer> {
          */
         @Override
         public Integer call() throws Exception {
-            System.out.println("Checking replication status for: " + path);
-            System.out.println("(Status check not fully implemented)");
-            return 0;
+            if (CliFlags.mockMode) {
+                System.out.println("[MOCK MODE] " + path + ": Activate on 2026-01-15T10:30:00.000Z by admin");
+                return 0;
+            }
+            try {
+                ReplicationApi.ReplicationStatus st = new ReplicationApi(new AemApiClient()).getStatus(path);
+                if (CliFlags.jsonOutput) {
+                    System.out.println(new com.fasterxml.jackson.databind.ObjectMapper()
+                        .writerWithDefaultPrettyPrinter().writeValueAsString(st));
+                } else if (st.getLastAction() == null) {
+                    System.out.println(path + ": never replicated");
+                } else {
+                    System.out.println(path + ": " + st.getLastAction() + " on " + st.getLastPublished()
+                        + " by " + st.getLastPublishedBy() + (st.isPublished() ? " (published)" : ""));
+                }
+                return 0;
+            } catch (Exception e) {
+                System.err.println("Error: " + e.getMessage());
+                return 1;
+            }
         }
     }
 
@@ -153,6 +185,7 @@ public class ReplicationCommand implements Callable<Integer> {
 
             try {
                 AemApiClient client = new AemApiClient();
+                client.setCacheEnabled(false); // --watch must see fresh queue state on every poll
                 ReplicationApi api = new ReplicationApi(client);
 
                 if (watch > 0) {

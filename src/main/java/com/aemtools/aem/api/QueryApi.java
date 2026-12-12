@@ -32,7 +32,7 @@ public class QueryApi {
      * @param params   extra Query Builder parameters as key=value pairs
      *                 (e.g. "property=cq:tags", "property.value=geo:us",
      *                 "fulltext=hello", "1_property=jcr:title")
-     * @param limit    maximum number of hits (0 = unbounded with guessTotal)
+     * @param limit    maximum number of hits (0 = unbounded)
      * @return the raw Query Builder response
      * @throws IOException if the API call fails
      */
@@ -58,10 +58,7 @@ public class QueryApi {
         if (type != null && !type.isBlank()) {
             parts.add("type=" + encode(type));
         }
-        parts.add("p.limit=" + limit);
-        if (limit <= 0) {
-            parts.add("p.guessTotal=true");
-        }
+        parts.add("p.limit=" + (limit <= 0 ? -1 : limit));
         if (params != null) {
             for (String param : params) {
                 if (param == null || param.isBlank()) {

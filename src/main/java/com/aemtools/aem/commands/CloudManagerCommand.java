@@ -9,7 +9,7 @@ import java.util.concurrent.Callable;
  * Command for Adobe Cloud Manager API operations.
  * Supports listing programs and pipelines, and executing pipeline runs.
  */
-@Command(name = "cloudmgr", description = "Cloud Manager API operations", subcommands = {
+@Command(name = "cloudmgr", hidden = true, description = "Cloud Manager API operations", subcommands = {
     CloudManagerCommand.ProgramsCommand.class,
     CloudManagerCommand.PipelinesCommand.class,
     CloudManagerCommand.ExecuteCommand.class
@@ -41,9 +41,8 @@ public class CloudManagerCommand implements Callable<Integer> {
          */
         @Override
         public Integer call() throws Exception {
-            System.out.println("Listing Cloud Manager programs");
-            System.out.println("(Requires Cloud Manager API credentials)");
-            return 0;
+            System.err.println("cloudmgr is not supported yet. Use the Adobe I/O CLI: aio cloudmanager (aio plugins:install @adobe/aio-cli-plugin-cloudmanager).");
+            return 1;
         }
     }
 
@@ -63,9 +62,8 @@ public class CloudManagerCommand implements Callable<Integer> {
          */
         @Override
         public Integer call() throws Exception {
-            System.out.println("Listing pipelines for program: " + programId);
-            System.out.println("(Cloud Manager API not fully implemented)");
-            return 0;
+            System.err.println("cloudmgr is not supported yet. Use the Adobe I/O CLI: aio cloudmanager (aio plugins:install @adobe/aio-cli-plugin-cloudmanager).");
+            return 1;
         }
     }
 
@@ -88,10 +86,8 @@ public class CloudManagerCommand implements Callable<Integer> {
          */
         @Override
         public Integer call() throws Exception {
-            System.out.println("Executing pipeline: " + pipelineId);
-            System.out.println("Program: " + programId);
-            System.out.println("(Pipeline execution not fully implemented)");
-            return 0;
+            System.err.println("cloudmgr is not supported yet. Use the Adobe I/O CLI: aio cloudmanager (aio plugins:install @adobe/aio-cli-plugin-cloudmanager).");
+            return 1;
         }
     }
 }

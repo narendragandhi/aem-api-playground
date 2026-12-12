@@ -1,0 +1,17 @@
+{
+  "nodes": {
+    "/content": { "jcr:primaryType": "sling:Folder" },
+    "/content/review-demo": { "jcr:primaryType": "cq:Page" },
+    "/content/review-demo/jcr:content": {
+      "jcr:primaryType": "cq:PageContent",
+      "jcr:title": "Review demo"
+    },
+    "/content/review-demo/overview": { "jcr:primaryType": "cq:Page" },
+    "/content/review-demo/overview/jcr:content": {
+      "jcr:primaryType": "cq:PageContent",
+      "jcr:title": "Overview"
+    },
+    "/content/review-demo/faq": { "jcr:primaryType": "cq:Page" },
+    "/content/review-demo/faq/jcr:content": { "jcr:primaryType": "cq:PageContent" }
+  }
+}

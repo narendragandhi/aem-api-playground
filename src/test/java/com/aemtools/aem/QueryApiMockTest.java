@@ -67,7 +67,7 @@ class QueryApiMockTest {
 
         verify(mockClient).get(contains("path=%2Fcontent%2Fwe-retail&type=dam%3AAsset"));
         verify(mockClient).get(contains("property=cq%3Atags&property.value=geo%3Aus"));
-        verify(mockClient).get(contains("p.limit=0&p.guessTotal=true"));
+        verify(mockClient).get(contains("p.limit=-1&"));
     }
 
     @Test

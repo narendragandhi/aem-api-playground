@@ -24,10 +24,10 @@ compatibility in [`issues/`](issues/) and refuses what it can't prove.
 This repo contains two distinct tools with different contracts. Keep them
 apart in your head — and in your runbooks:
 
-1. **Remote AEM API surface** — everything except `oak`/`oak-upgrade`. Talks
-   to a **live AEM over REST** from anywhere: CLI commands, Studio GUI,
-   interactive shell, MCP server, recipes. Nothing installs on the AEM side;
-   `--mock` lets you explore without any instance at all.
+1. **AEM HTTP tools** — CLI commands, Studio GUI, interactive shell, MCP server,
+   and recipes connect to AEM over HTTP. The local emulator serves selected
+   content APIs for integration tests. Use `--mock` to explore individual
+   commands with sample responses.
 
 2. **Offline repository maintenance** — `oak` and `oak-upgrade` only. Wraps
    the Apache oak-run / oak-upgrade jars against the **segment store on the
@@ -62,6 +62,23 @@ instance's Oak version so you can pick the right offline jar.
 
 ## Quick Start
 
+### Try the local demo
+
+From the `aem-api` directory, run the workflow with Java 21, Bash, and curl.
+The runner builds the jar with Maven and uses the Maven wrapper if `mvn` is
+unavailable.
+
+```bash
+bash examples/run-content-review.sh
+```
+
+The runner starts an emulator on a free loopback port with a temporary profile
+and sample content. It previews the review, updates two pages, and verifies
+that a rerun updates zero pages. It shuts down the emulator and removes the
+temporary profile on exit. Pass `--no-build` to reuse an existing jar.
+
+### Connect to an AEM instance
+
 ```bash
 # Build (use ./mvnw if you don't have Maven installed)
 mvn package
@@ -69,14 +86,14 @@ mvn package
 # Run
 java -jar target/aem-api-1.0.0.jar --help
 
-# Connect to AEM
-aem-api connect --env local --url http://localhost:4502 --user admin --password admin --save
+# Connect to a running local AEM SDK author
+java -jar target/aem-api-1.0.0.jar connect --env local --url http://localhost:4502 --user admin --password admin --save
 
 # List content fragments
-aem-api cf list --path /content/dam/my-project
+java -jar target/aem-api-1.0.0.jar cf list --path /content/dam/my-project
 
 # Interactive mode
-aem-api shell
+java -jar target/aem-api-1.0.0.jar shell
 ```
 
 ## AEM API Studio (GUI)
@@ -189,19 +206,20 @@ for the current verification status of these wrappers.
 | `connect` | Connect to an AEM environment (basic auth / OAuth / IMS) |
 | `cf` | Content Fragment CRUD |
 | `assets` | DAM asset management |
-| `sites` | Pages & sites |
-| `forms` | Adaptive Forms operations |
+| `sites` | Browse sites and page trees (`list`, `pages`) |
+| `screens` | Inspect Screens projects, locations, or displays as Siren JSON |
+| `guides` | List DITA output presets, create translation projects, start output generation, and read status |
+| `translation` | Compare the page paths of two Sites language copies |
+| `forms` | List adaptive forms, interactive communications, fragments, XDP/PDF |
 | `config` | Configuration management (environments, defaults) |
 | `graphql` | GraphQL queries (adhoc + persisted) |
-| `translation` | Translation projects & jobs |
-| `cloudmgr` | Cloud Manager API (programs, pipelines) |
 | `folders` | DAM folder operations |
 | `tags` | Tag management (create, merge, apply, usage) |
 | `workflow` | Workflow operations (list, start, terminate, inbox, stats) |
 | `users` | User & group management |
-| `replicate` | Publish/unpublish |
+| `replicate` | Publish, unpublish, status, queue |
 | `packages` | Package management |
-| `models` | Content Fragment Models |
+| `models` | List Content Fragment Models and show their fields |
 | `audit` | Audit log & API cache operations |
 | `agent` | AI-powered assistant (OpenAI / Anthropic / Ollama) |
 | `completion` | Generate shell completion scripts |
@@ -210,10 +228,103 @@ for the current verification status of these wrappers.
 | `query` | Generic Query Builder searches (`/bin/querybuilder.json`) |
 | `jcr` | Generic JCR node operations (get/save/delete/copy/move via Sling POST servlet) |
 | `openapi` | Explore Adobe's hosted OpenAPI specs and generate mock responses from them |
+| `emulator` | Serve stateful AEM content APIs over loopback for local development and CI |
 
 > `oak` and `oak-upgrade` are **not part of this remote surface** — they are
 > the offline repository-maintenance tool with its own operating model; see
 > "Oak maintenance" below.
+
+### Local emulator
+
+Run a stateful HTTP endpoint for integration tests and recipe demos. Clients
+can use the same HTTP paths for the supported operations.
+
+```bash
+java -jar target/aem-api-1.0.0.jar emulator --seed examples/content-review-seed.json
+```
+
+The server prints its URL and stays in the foreground. In another terminal:
+
+```bash
+export AEM_API_URL=http://127.0.0.1:4580
+curl -fsS "$AEM_API_URL/_aem/health"
+curl -fsS "$AEM_API_URL/_aem/capabilities"
+java -jar target/aem-api-1.0.0.jar sites pages --path /content/review-demo
+java -jar target/aem-api-1.0.0.jar recipe content-review --path /content/review-demo
+java -jar target/aem-api-1.0.0.jar recipe content-review --path /content/review-demo --apply
+```
+
+`content-review` queries for descendant pages, reads each `jcr:content` node,
+and proposes `ready` or `needs-title` based on the title. With `--apply`, it
+writes changed `reviewStatus` values, reads them back, and reports the outcome
+for each page. Reruns skip pages whose status already matches. If a step fails,
+the recipe stops and reports the completed steps. Earlier writes are retained.
+
+- The default is in-memory storage with a `/content/demo` page. Use
+  `--seed <file>` to load an initial JSON fixture. The top-level `nodes` object
+  maps absolute paths to properties. Include `/content` and each parent node.
+- Use `--state-dir <directory>` to retain content across restarts. On first
+  launch it writes `state.json` from the seed or built-in content. On later
+  launches it loads that state. Each emulator process needs its own directory.
+- Use `--port 0` for an OS-assigned port. CI can read the printed URL and wait
+  for `GET /_aem/health` to report `ready`.
+- The emulator supports node JSON selectors, property writes in JSON or
+  URL-encoded forms, and subtree delete, copy, and move under `/content`.
+  Query Builder supports path, exact primary type, a single property filter,
+  basic case-insensitive substring search, pagination, and simple or full hits.
+  See the [emulator fidelity limits](issues/things-that-do-not-work/emulator-api-coverage.md).
+
+The recipe runs through the existing HTTP recipe engine. For repository-local
+transformations on a Sling runtime with the bundle installed, [Apache Sling
+Pipes](https://sling.apache.org/documentation/bundles/sling-pipes.html) can
+chain resource readers, filters, and writers.
+
+The emulator covers [Sling content operations](https://sling.apache.org/documentation/bundles/manipulating-content-the-slingpostservlet-servlets-post.html)
+and a subset of the [Query Builder API](https://experienceleague.adobe.com/en/docs/experience-manager-cloud-service/content/implementing/developing/full-stack/search/query-builder-api).
+Use an AEM environment for live compatibility checks and for services such as
+the [AEM Cloud Service OpenAPIs](https://developer.adobe.com/experience-cloud/experience-manager-apis/).
+
+### Multilingual release rehearsal
+
+Run the local example from `aem-api`:
+
+```bash
+bash examples/run-content-review.sh --release
+```
+
+The recipe checks a Sites source and target language tree, a named Guides output
+preset, and the direct displays at an optional Screens location. The demo blocks
+the release when a French page is missing, adds the page to the local fixture, and
+reruns the same checks. A blocked preflight exits 1. Screens inventory counts
+configured displays and does not probe players. Language-copy readiness compares
+page paths and does not check translation quality or job completion.
+
+To run the same preflight against your author, set `AEM_API_URL` and use paths
+from that environment:
+
+```bash
+java -jar target/aem-api-1.0.0.jar recipe release-readiness \
+  --source /content/my-site/en --target /content/my-site/fr \
+  --map /content/dam/help/handbook.ditamap --preset aemsite \
+  --screens-location /content/screens/my-project/locations/paris
+```
+
+`translation readiness --source … --target …` reports missing language
+pages as JSON and exits 1 when pages are missing. Use `screens inventory --path …`
+to inspect a single Screens resource and its direct children. Use
+`guides presets --map …` to inspect available DITA presets.
+
+On an author that exposes the newer Guides APIs, `guides translate --map …
+--title … --language fr --apply` creates a translation project. Pass its returned
+path to `guides translation-status --project …` to check project creation.
+`guides generate --map … --preset-id … --apply` starts output generation.
+Use the returned ID with `guides output-status --map … --generation-id …`.
+The two start commands preview by default. Use the actual Guides preset ID
+for generation and the preset name for the preflight. The emulator implements
+inventory, preset discovery, and the Sites content reads used by the preflight.
+Check live endpoint availability and permissions for your Guides version.
+[Adobe Guides API examples](https://experienceleague.adobe.com/en/docs/experience-manager-guides/using/knowledge-base/expert-session/guides-apis-nov2026) ·
+[Adobe Screens REST API](https://experienceleague.adobe.com/en/docs/experience-manager-cloud-service/content/screens-as-cloud-service/developing-screens-cloud/rest-apis-screens-cloud)
 
 ### OpenAPI-driven exploration & mocks
 
@@ -299,8 +410,18 @@ release. Detailed gaps live in [`issues/`](issues/things-that-do-not-work/).
 | `tags`, `users` | `/bin/querybuilder.json` | `TagsApiMockTest`, `UsersApiMockTest` | mock only; response shape varies by AEM version |
 | `query` | `/bin/querybuilder.json` (generic params) | `QueryApiMockTest` | arg assembly + parsing tested; not verified against live AEM |
 | `jcr` | Sling POST servlet + node JSON renderer | `JcrApiMockTest` | arg assembly tested; not verified against live AEM |
+| `emulator` | Loopback HTTP for Sling node JSON, content mutations, Sites reads, and Query Builder | `EmulatorServerTest` | real HTTP clients against the emulator |
+| `recipe content-review` | Query Builder + Sling node reads and writes | `EmulatorServerTest` | preview, apply, verification, and rerun against the emulator |
+| `screens inventory` | Siren REST at `/api/screens` | `EmulatorServerTest` | fixture-based inventory against the emulator |
+| `guides presets` | Guides `/bin/publishlistener` | `EmulatorServerTest` | preset discovery against the emulator |
+| `guides translate / translation-status / generate / output-status` | Guides `/bin/guides` REST APIs | `GuidesApiContractTest` | HTTP requests exercised against a local fixture based on Adobe's examples |
+| `translation readiness` | Query Builder and Sling reads | `EmulatorServerTest` | emulator and local AEM SDK author, comparing WKND US English and French (2026-12-08) |
+| `recipe release-readiness` | Sites language trees, Guides presets, optional Screens inventory | `EmulatorServerTest` | missing language page and successful rerun against the emulator |
 | `openapi` | Adobe Redocly registry specs | `OpenApiSupportTest` | spec parsing + synthesis tested against bundled fixture; live-tested against the Launches spec |
-| `replicate` | classic `/bin/replicate.json` | mock data | mock only |
+| `replicate publish/unpublish/status/queue` | `/bin/replicate.json` (form POST), `cq:lastReplicated*`, `/etc/replication/agents.author` | `ReplicationApiMockTest` | live AEM SDK author (2026-11-28, agent pointed at a local receiver) |
+| `sites list/pages` | Sling JSON renderer (`.N.json`) | `SitesApiMockTest` | live AEM SDK author (2026-11-27) |
+| `models list/get` | `/bin/querybuilder.json` + model dialog JSON | `ModelsAndFormsApiMockTest` | live AEM SDK author (2026-11-28) |
+| `forms list` | `/bin/querybuilder.json` under `/content/dam/formsanddocuments` | `ModelsAndFormsApiMockTest` | live AEM SDK author + Forms add-on (2026-11-28) |
 | `oak` check/compact/checkpoints/index/backup/export | offline segment store | arg-assembly tests | not verified on a live segment store; jar must match Oak version |
 | `oak-upgrade` | offline segment store | arg-assembly tests | not verified on a live migration |
 
@@ -320,7 +441,7 @@ These are the only officially supported APIs going forward and are required for
 
 | Command | Endpoint |
 |---------|----------|
-| `replicate publish / unpublish` | `/bin/replicate.json` |
+| `replicate publish / unpublish` | `/bin/replicate.json` (also accepted on Cloud Service) |
 | `workflow inbox / history / purge` | `/bin/workflow/inbox`, `/bin/workflow/history.json`, `/etc/workflow/instances.purge.json` |
 | `users`, `groups`, `tags` (search) | `/bin/querybuilder.json` |
 | `pages search` | `/bin/cq/search.json` |
@@ -346,6 +467,9 @@ for behavior that has since been verified or fixed. Highlights:
   AEM 6.x and Cloud Service instances, but response formats can vary slightly
   between major versions.
   ([issue](issues/things-that-do-not-work/querybuilder-response-variance.md))
+- **Not supported yet:** `models create`, `forms submit`, Sites `translation projects/jobs/submit`, and `cloudmgr` are hidden from
+  `--help` and exit 1 with a pointer to the AEM UI or `aio cloudmanager`.
+  ([issue](issues/things-that-do-not-work/unsupported-commands.md))
 - Always validate against your target version. When in doubt, run a command in
   `--dry-run` or `--mock` first and inspect the exact HTTP path it would call.
 

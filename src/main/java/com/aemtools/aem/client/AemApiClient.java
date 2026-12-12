@@ -30,7 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-public class AemApiClient {
+public class AemApiClient implements AutoCloseable {
 
     private static final Logger logger = LoggerFactory.getLogger(AemApiClient.class);
     private static final long DEFAULT_CACHE_TTL_MS = 300000;
@@ -166,8 +166,8 @@ public class AemApiClient {
             this.timestamp = System.currentTimeMillis();
         }
         
-        boolean isValid() {
-            return System.currentTimeMillis() - timestamp < DEFAULT_CACHE_TTL_MS;
+        boolean isValid(long ttlMs) {
+            return System.currentTimeMillis() - timestamp < ttlMs;
         }
     }
 
@@ -191,7 +191,7 @@ public class AemApiClient {
         
         if (cacheEnabled) {
             CacheEntry entry = responseCache.get(cacheKey);
-            if (entry != null && entry.isValid()) {
+            if (entry != null && entry.isValid(cacheTtlMs)) {
                 if (debugMode) {
                     logger.info("[CACHE HIT] GET {}", url);
                 }
@@ -212,6 +212,7 @@ public class AemApiClient {
     }
 
     public JsonNode post(String path, Object body) throws IOException {
+        responseCache.clear(); // a write can change anything a cached GET returned
         HttpPost request = new HttpPost(buildUrl(path));
         String json = objectMapper.writeValueAsString(body);
         request.setEntity(new StringEntity(json, ContentType.APPLICATION_JSON));
@@ -226,6 +227,7 @@ public class AemApiClient {
      * @throws IOException if the request fails or the status is not 2xx
      */
     public RawResponse postForm(String path, java.util.Map<String, Object> params) throws IOException {
+        responseCache.clear(); // a write can change anything a cached GET returned
         HttpPost request = new HttpPost(buildUrl(path));
         applyAuth(request);
 
@@ -258,6 +260,7 @@ public class AemApiClient {
     }
 
     public JsonNode put(String path, Object body) throws IOException {
+        responseCache.clear(); // a write can change anything a cached GET returned
         HttpPut request = new HttpPut(buildUrl(path));
         String json = objectMapper.writeValueAsString(body);
         request.setEntity(new StringEntity(json, ContentType.APPLICATION_JSON));
@@ -265,6 +268,7 @@ public class AemApiClient {
     }
 
     public boolean delete(String path) throws IOException {
+        responseCache.clear(); // a write can change anything a cached GET returned
         HttpDelete request = new HttpDelete(buildUrl(path));
         applyAuth(request);
         try (CloseableHttpResponse response = httpClient.execute(request)) {
@@ -287,6 +291,7 @@ public class AemApiClient {
     }
 
     public JsonNode upload(String path, byte[] data, String contentType) throws IOException {
+        responseCache.clear(); // a write can change anything a cached GET returned
         HttpPost request = new HttpPost(buildUrl(path));
         request.setEntity(new ByteArrayEntity(data, ContentType.create(contentType)));
         return execute(request);
@@ -302,11 +307,25 @@ public class AemApiClient {
         }
     }
 
+    public static final class HttpStatusException extends IOException {
+        private final int statusCode;
+
+        public HttpStatusException(int statusCode, String body) {
+            super("HTTP " + statusCode + ": " + body);
+            this.statusCode = statusCode;
+        }
+
+        public int statusCode() {
+            return statusCode;
+        }
+    }
+
     /**
      * Executes a POST and returns the raw response body without JSON parsing.
      * The PackMgr service.jsp endpoints return XML and must not be parsed as JSON.
      */
     public RawResponse postRaw(String path) throws IOException {
+        responseCache.clear(); // a write can change anything a cached GET returned
         HttpPost request = new HttpPost(buildUrl(path));
         applyAuth(request);
         request.setHeader("Accept", "text/xml, application/xml, application/json, */*");
@@ -324,6 +343,7 @@ public class AemApiClient {
      * @return the raw response body (XML for PackMgr)
      */
     public String uploadMultipart(String path, String fieldName, String fileName, byte[] data) throws IOException {
+        responseCache.clear(); // a write can change anything a cached GET returned
         String boundary = "------------------------" + Long.toHexString(System.nanoTime());
         HttpPost request = new HttpPost(buildUrl(path));
         applyAuth(request);
@@ -360,6 +380,7 @@ public class AemApiClient {
     }
 
     public JsonNode move(String sourcePath, String destPath) throws IOException {
+        responseCache.clear(); // a write can change anything a cached GET returned
         BasicClassicHttpRequest request = new BasicClassicHttpRequest("MOVE", buildUrl(sourcePath));
         request.setHeader("X-Destination", destPath);
         request.setHeader("X-Overwrite", "T");
@@ -368,6 +389,7 @@ public class AemApiClient {
     }
 
     public JsonNode copy(String sourcePath, String destPath) throws IOException {
+        responseCache.clear(); // a write can change anything a cached GET returned
         BasicClassicHttpRequest request = new BasicClassicHttpRequest("COPY", buildUrl(sourcePath));
         request.setHeader("X-Destination", destPath);
         request.setHeader("X-Overwrite", "T");
@@ -470,7 +492,7 @@ public class AemApiClient {
                 }
                 return objectMapper.readTree(responseBody);
             } else {
-                throw new IOException("HTTP " + statusCode + ": " + responseBody);
+                throw new HttpStatusException(statusCode, responseBody);
             }
         }
     }
@@ -540,6 +562,7 @@ public class AemApiClient {
         return baseUrl + path;
     }
 
+    @Override
     public void close() throws IOException {
         httpClient.close();
     }

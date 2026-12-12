@@ -10,3 +10,8 @@ pointed at a different AEM major version than the one the response parser was
 tested against.
 **Workaround:** validate against your target version; run the command in
 `--dry-run` or `--mock` first and compare the live response shape.
+
+**Also (verified 2026-11-28, local AEM SDK author):** `orderby=path` combined with `p.guessTotal=true`
+answers HTTP 500. `aem-api query` adds `p.guessTotal` whenever the limit is unbounded, so
+`query ... --param orderby=path` with no limit fails. Workaround: set a limit, or order by a property
+(`orderby=@jcr:created` works).

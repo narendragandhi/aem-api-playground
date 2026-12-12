@@ -8,9 +8,11 @@ import com.aemtools.aem.commands.CompletionCommand;
 import com.aemtools.aem.commands.ConfigCommand;
 import com.aemtools.aem.commands.ConnectCommand;
 import com.aemtools.aem.commands.ContentFragmentCommand;
+import com.aemtools.aem.commands.EmulatorCommand;
 import com.aemtools.aem.commands.FoldersCommand;
 import com.aemtools.aem.commands.FormsCommand;
 import com.aemtools.aem.commands.GraphQLCommand;
+import com.aemtools.aem.commands.GuidesCommand;
 import com.aemtools.aem.commands.GuiCommand;
 import com.aemtools.aem.commands.JcrCommand;
 import com.aemtools.aem.commands.ModelsCommand;
@@ -21,6 +23,7 @@ import com.aemtools.aem.commands.PackagesCommand;
 import com.aemtools.aem.commands.QueryCommand;
 import com.aemtools.aem.commands.RecipeCommand;
 import com.aemtools.aem.commands.ReplicationCommand;
+import com.aemtools.aem.commands.ScreensCommand;
 import com.aemtools.aem.commands.ShellCommand;
 import com.aemtools.aem.commands.SitesCommand;
 import com.aemtools.aem.commands.TagsCommand;
@@ -68,6 +71,8 @@ import java.util.concurrent.Callable;
         ContentFragmentCommand.class,
         AssetsCommand.class,
         SitesCommand.class,
+        ScreensCommand.class,
+        GuidesCommand.class,
         FormsCommand.class,
         ConfigCommand.class,
         GraphQLCommand.class,
@@ -89,7 +94,8 @@ import java.util.concurrent.Callable;
         OakUpgradeCommand.class,
         QueryCommand.class,
         JcrCommand.class,
-        OpenApiCommand.class
+        OpenApiCommand.class,
+        EmulatorCommand.class
     }
 )
 public class AemApi implements Callable<Integer> {

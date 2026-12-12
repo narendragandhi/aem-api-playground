@@ -70,6 +70,22 @@ class AemMcpServerTest {
     assertTrue(payload.path("error").asText().contains("target-auth"), text);
   }
 
+  @Test
+  void notificationsGetNoResponse() throws Exception {
+    List<JsonNode> responses = runLines(List.of(
+        "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":1}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\",\"params\":{}}"));
+    assertEquals(1, responses.size(), responses.toString());
+    assertEquals(7, responses.get(0).path("id").asInt());
+  }
+
+  @Test
+  void unknownMethodReturnsMethodNotFound() throws Exception {
+    JsonNode response = drive("resources/list", 8).get(0);
+    assertEquals(-32601, response.path("error").path("code").asInt());
+  }
+
   private List<JsonNode> drive(String method, int id) throws Exception {
     return drive(method, id, "{}");
   }

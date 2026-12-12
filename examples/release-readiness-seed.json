@@ -1,0 +1,33 @@
+{
+  "nodes": {
+    "/content": { "jcr:primaryType": "sling:Folder" },
+    "/content/release-demo": { "jcr:primaryType": "sling:Folder" },
+    "/content/release-demo/en": { "jcr:primaryType": "cq:Page" },
+    "/content/release-demo/en/help": { "jcr:primaryType": "cq:Page" },
+    "/content/release-demo/fr": { "jcr:primaryType": "cq:Page" },
+    "/content/dam": { "jcr:primaryType": "sling:Folder" },
+    "/content/dam/release-demo": { "jcr:primaryType": "sling:Folder" },
+    "/content/dam/release-demo/handbook.ditamap": { "jcr:primaryType": "dam:Asset" },
+    "/content/dam/release-demo/handbook.ditamap/output-presets": {
+      "jcr:primaryType": "nt:unstructured"
+    },
+    "/content/dam/release-demo/handbook.ditamap/output-presets/aemsite": {
+      "outputName": "aemsite",
+      "outputTitle": "Handbook",
+      "outputType": "AEMSITE"
+    },
+    "/content/screens": { "emulator:sirenClass": "aem-io/screens" },
+    "/content/screens/release-demo": { "emulator:sirenClass": "aem-io/screens/project" },
+    "/content/screens/release-demo/locations": { "emulator:sirenClass": "aem-io/screens/location-folder" },
+    "/content/screens/release-demo/locations/paris": {
+      "emulator:sirenClass": "aem-io/screens/location",
+      "title": "Paris"
+    },
+    "/content/screens/release-demo/locations/paris/lobby": {
+      "emulator:sirenClass": "aem-io/screens/display",
+      "title": "Paris lobby",
+      "width": 1920,
+      "height": 1080
+    }
+  }
+}

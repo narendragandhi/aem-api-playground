@@ -1,7 +1,12 @@
 package com.aemtools.aem.commands;
 
+import com.aemtools.aem.CliFlags;
+import com.aemtools.aem.api.TranslationApi;
+import com.aemtools.aem.client.AemApiClient;
+import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
+import picocli.CommandLine.Spec;
 
 import java.util.concurrent.Callable;
 
@@ -9,12 +14,33 @@ import java.util.concurrent.Callable;
  * Command for AEM translation operations.
  * Supports listing translation projects and jobs, and submitting content for translation.
  */
-@Command(name = "translation", description = "Translation operations", subcommands = {
+@Command(name = "translation", mixinStandardHelpOptions = true, description = "Check Sites translation readiness",
+    subcommands = {
     TranslationCommand.ProjectsCommand.class,
     TranslationCommand.JobsCommand.class,
     TranslationCommand.SubmitCommand.class
 })
 public class TranslationCommand implements Callable<Integer> {
+    @Spec
+    private CommandLine.Model.CommandSpec spec;
+
+    @Command(name = "readiness", mixinStandardHelpOptions = true, description = "Compare Sites language-copy trees")
+    public int readiness(@Option(names = "--source", required = true) String source,
+        @Option(names = "--target", required = true) String target) {
+        if (CliFlags.dryRunMode || CliFlags.mockMode) {
+            spec.commandLine().getOut().println("Would compare " + source + " with " + target);
+            return 0;
+        }
+        try (AemApiClient client = new AemApiClient()) {
+            TranslationApi.Readiness result = new TranslationApi(client).readiness(source, target);
+            spec.commandLine().getOut().println(client.getObjectMapper().writerWithDefaultPrettyPrinter()
+                .writeValueAsString(result));
+            return result.ready() ? 0 : 1;
+        } catch (Exception e) {
+            spec.commandLine().getErr().println("Translation readiness failed: " + e.getMessage());
+            return 1;
+        }
+    }
 
     /**
      * Shows usage information when called without subcommand.
@@ -23,14 +49,14 @@ public class TranslationCommand implements Callable<Integer> {
      */
     @Override
     public Integer call() throws Exception {
-        System.out.println("Use 'translation projects', 'translation jobs', or 'translation submit' for operations");
+        spec.commandLine().usage(spec.commandLine().getOut());
         return 0;
     }
 
     /**
      * Lists translation projects.
      */
-    @Command(name = "projects", description = "List translation projects")
+    @Command(name = "projects", hidden = true, description = "List translation projects")
     public static class ProjectsCommand implements Callable<Integer> {
         @Option(names = {"-p", "--path"}, description = "Projects path", defaultValue = "/content/projects")
         private String path;
@@ -43,16 +69,15 @@ public class TranslationCommand implements Callable<Integer> {
          */
         @Override
         public Integer call() throws Exception {
-            System.out.println("Listing translation projects in: " + path);
-            System.out.println("(Translation projects not fully implemented)");
-            return 0;
+            System.err.println("translation is not supported yet. Use Sites > Projects > Translation in the AEM UI.");
+            return 1;
         }
     }
 
     /**
      * Lists translation jobs.
      */
-    @Command(name = "jobs", description = "List translation jobs")
+    @Command(name = "jobs", hidden = true, description = "List translation jobs")
     public static class JobsCommand implements Callable<Integer> {
         @Option(names = {"-p", "--project"}, description = "Project name")
         private String project;
@@ -65,17 +90,15 @@ public class TranslationCommand implements Callable<Integer> {
          */
         @Override
         public Integer call() throws Exception {
-            System.out.println("Listing translation jobs"
-                + (project != null ? " for project: " + project : ""));
-            System.out.println("(Translation jobs not fully implemented)");
-            return 0;
+            System.err.println("translation is not supported yet. Use Sites > Projects > Translation in the AEM UI.");
+            return 1;
         }
     }
 
     /**
      * Submits content for translation.
      */
-    @Command(name = "submit", description = "Submit content for translation")
+    @Command(name = "submit", hidden = true, description = "Submit content for translation")
     public static class SubmitCommand implements Callable<Integer> {
         @Option(names = {"-p", "--path"}, description = "Content path to translate", required = true)
         private String path;
@@ -94,12 +117,8 @@ public class TranslationCommand implements Callable<Integer> {
          */
         @Override
         public Integer call() throws Exception {
-            System.out.println("Submitting for translation:");
-            System.out.println("  Path: " + path);
-            System.out.println("  Languages: " + languages);
-            System.out.println("  Title: " + (title != null ? title : "Auto-generated"));
-            System.out.println("(Translation submission not fully implemented)");
-            return 0;
+            System.err.println("translation is not supported yet. Use Sites > Projects > Translation in the AEM UI.");
+            return 1;
         }
     }
 }

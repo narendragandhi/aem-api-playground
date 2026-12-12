@@ -21,6 +21,10 @@ jobs:
           cache: maven
       - name: Build, lint and test with Maven
         run: ./mvnw -B -ntp verify --file pom.xml
+      - name: Smoke test the packaged emulator and recipe
+        run: |
+          bash examples/run-content-review.sh --no-build
+          bash examples/run-content-review.sh --no-build --release
       - name: Upload JaCoCo coverage report
         uses: actions/upload-artifact@v7
         if: always()

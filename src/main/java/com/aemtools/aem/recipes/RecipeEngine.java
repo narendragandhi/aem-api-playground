@@ -1,20 +1,29 @@
 package com.aemtools.aem.recipes;
 
 import com.aemtools.aem.api.AssetsApi;
+import com.aemtools.aem.api.GuidesApi;
+import com.aemtools.aem.api.JcrApi;
 import com.aemtools.aem.api.PackagesApi;
 import com.aemtools.aem.api.PackagesApi.Package;
 import com.aemtools.aem.api.PagesApi;
+import com.aemtools.aem.api.QueryApi;
 import com.aemtools.aem.api.ReplicationApi;
+import com.aemtools.aem.api.ScreensApi;
 import com.aemtools.aem.api.TagsApi;
+import com.aemtools.aem.api.TranslationApi;
 import com.aemtools.aem.api.UsersApi;
 import com.aemtools.aem.client.AemApiClient;
+import com.fasterxml.jackson.databind.JsonNode;
 
+import java.io.IOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -53,6 +62,112 @@ public class RecipeEngine {
 
   private AemApiClient client() {
     return injectedClient != null ? injectedClient : new AemApiClient();
+  }
+
+  /** Check the content, documentation, and signage prerequisites for a localized release. */
+  public RecipeResult releaseReadiness(String source, String target, String map, String preset, String location) {
+    List<String> steps = new ArrayList<>();
+    List<String> blockers = new ArrayList<>();
+    try {
+      AemApiClient client = client();
+      var readiness = new TranslationApi(client).readiness(source, target);
+      steps.add("Language copy: " + (readiness.sourcePages() - readiness.missingPages().size())
+          + " of " + readiness.sourcePages() + " pages present");
+      readiness.missingPages().forEach(path -> blockers.add("Missing language copy: " + path));
+
+      JsonNode presets = new GuidesApi(client).outputPresets(map);
+      boolean found = false;
+      for (JsonNode candidate : presets) {
+        if (preset.equals(candidate.path("outputName").asText())) {
+          found = true;
+          break;
+        }
+      }
+      if (found) {
+        steps.add("Guides output preset found: " + preset);
+      } else {
+        blockers.add("Missing Guides output preset: " + preset);
+      }
+
+      if (location != null) {
+        JsonNode inventory = new ScreensApi(client).inventory(location);
+        long displays = ScreensApi.countDisplays(inventory);
+        steps.add("Screens displays at " + location + ": " + displays);
+        if (displays == 0) {
+          blockers.add("No direct displays found at the requested Screens location");
+        }
+      }
+      if (!blockers.isEmpty()) {
+        steps.addAll(blockers);
+        return RecipeResult.fail(steps, "Release preflight blocked");
+      }
+      steps.add("Release preflight passed");
+      return RecipeResult.ok(steps);
+    } catch (Exception e) {
+      steps.addAll(blockers);
+      return RecipeResult.fail(steps, e.getMessage());
+    }
+  }
+
+  /** Audit page titles under a content root and optionally record the review decision. */
+  public RecipeResult contentReview(String root, boolean apply) {
+    List<String> steps = new ArrayList<>();
+    if (!isContentPath(root)) {
+      return RecipeResult.fail(steps, "Expected an absolute path at or below /content");
+    }
+    String property = "reviewStatus";
+    try {
+      AemApiClient client = client();
+      QueryApi query = new QueryApi(client);
+      JcrApi jcr = new JcrApi(client);
+      JsonNode result = query.search(root, "cq:Page", List.of(), 0);
+      if (!result.path("success").asBoolean() || !result.path("hits").isArray()
+          || result.path("more").asBoolean()) {
+        return RecipeResult.fail(steps, "Query Builder did not return the full page list");
+      }
+      List<String> pages = QueryApi.hitPaths(result).stream().distinct().toList();
+      if (pages.stream().anyMatch(path -> !isContentPath(path) || !path.startsWith(root + "/"))) {
+        return RecipeResult.fail(steps, "Query Builder returned a page outside the requested content root");
+      }
+      steps.add("Discovered " + pages.size() + " pages under " + root);
+      int needsTitle = 0;
+      int updated = 0;
+      for (String page : pages) {
+        String path = new URI(null, null, page + "/jcr:content", null).getRawPath();
+        JsonNode content = jcr.getNode(path, 0);
+        boolean missingTitle = content.path("jcr:title").asText("").isBlank();
+        if (missingTitle) {
+          needsTitle++;
+        }
+        String status = missingTitle ? "needs-title" : "ready";
+        if (status.equals(content.path(property).asText())) {
+          steps.add(page + " " + status + " (already recorded)");
+        } else if (apply) {
+          client.postForm(path, Map.of("./" + property, status));
+          if (!status.equals(jcr.getNode(path, 0).path(property).asText())) {
+            throw new IOException("Could not verify review status for " + page);
+          }
+          steps.add(page + " " + status + " (updated and verified)");
+          updated++;
+        } else {
+          steps.add(page + " " + status + " (preview)");
+        }
+      }
+      steps.add("Reviewed " + pages.size() + " pages, " + needsTitle + " with missing titles, "
+          + updated + " updated");
+      return RecipeResult.ok(steps);
+    } catch (Exception e) {
+      return RecipeResult.fail(steps, e.getMessage());
+    }
+  }
+
+  private static boolean isContentPath(String path) {
+    if (path == null || !(path.equals("/content") || path.startsWith("/content/"))) {
+      return false;
+    }
+    return Arrays.stream(path.substring(1).split("/", -1))
+        .noneMatch(segment -> segment.isBlank() || segment.equals(".") || segment.equals("..")
+            || segment.codePoints().anyMatch(c -> Character.isISOControl(c) || "\\%?#".indexOf(c) >= 0));
   }
 
   /** Launch a new site: create root + sub-pages, optionally publish. */

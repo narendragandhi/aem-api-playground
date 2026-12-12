@@ -1,6 +1,7 @@
 package com.aemtools.aem.commands;
 
 import com.aemtools.aem.CliFlags;
+import com.aemtools.aem.client.AemApiClient;
 import com.aemtools.aem.recipes.RecipeEngine;
 import com.aemtools.aem.recipes.RecipeEngine.RecipeResult;
 import picocli.CommandLine.Command;
@@ -19,7 +20,9 @@ import java.util.concurrent.Callable;
     RecipeCommand.ContentBackupRecipe.class,
     RecipeCommand.AssetBatchRecipe.class,
     RecipeCommand.UserOnboardingRecipe.class,
-    RecipeCommand.PackageMigrateRecipe.class
+    RecipeCommand.PackageMigrateRecipe.class,
+    RecipeCommand.ContentReviewRecipe.class,
+    RecipeCommand.ReleaseReadinessRecipe.class
 })
 public class RecipeCommand implements Callable<Integer> {
 
@@ -31,6 +34,8 @@ public class RecipeCommand implements Callable<Integer> {
         System.out.println("  asset-batch      - Batch process assets (upload, tag, publish)");
         System.out.println("  user-onboard     - Onboard a new user (create, add to groups)");
         System.out.println("  package-migrate  - Migrate package between environments");
+        System.out.println("  content-review   - Find pages, check titles, and optionally record review status");
+        System.out.println("  release-readiness - Check language copies, a Guides preset, and optional Screens displays");
         System.out.println("\nUse: aem-api recipe <name> [options]");
         return 0;
     }
@@ -244,6 +249,50 @@ public class RecipeCommand implements Callable<Integer> {
                 name, group, targetUrl, targetAuth, targetToken, install);
             printResult(result);
             return result.success() ? 0 : 1;
+        }
+    }
+
+    @Command(name = "content-review", mixinStandardHelpOptions = true,
+        description = "Find pages, check titles, and optionally record review status")
+    public static class ContentReviewRecipe implements Callable<Integer> {
+        @Option(names = {"-p", "--path"}, defaultValue = "/content", description = "Content root to review")
+        private String root;
+
+        @Option(names = "--apply", description = "Write and verify reviewStatus for changed pages")
+        private boolean apply;
+
+        @Override
+        public Integer call() {
+            if (CliFlags.mockMode || CliFlags.dryRunMode) {
+                System.out.println("Would discover and review page titles under " + root);
+                return 0;
+            }
+            RecipeResult result = new RecipeEngine().contentReview(root, apply);
+            printResult(result);
+            return result.success() ? 0 : 1;
+        }
+    }
+
+    @Command(name = "release-readiness", mixinStandardHelpOptions = true,
+        description = "Check language copies, a Guides output preset, and optional Screens displays")
+    public static class ReleaseReadinessRecipe implements Callable<Integer> {
+        @Option(names = "--source", required = true) private String source;
+        @Option(names = "--target", required = true) private String target;
+        @Option(names = "--map", required = true) private String map;
+        @Option(names = "--preset", required = true) private String preset;
+        @Option(names = "--screens-location") private String location;
+
+        @Override
+        public Integer call() throws Exception {
+            if (CliFlags.mockMode || CliFlags.dryRunMode) {
+                System.out.println("Would check language copies, the Guides preset, and configured Screens inventory");
+                return 0;
+            }
+            try (AemApiClient client = new AemApiClient()) {
+                var result = new RecipeEngine(client).releaseReadiness(source, target, map, preset, location);
+                printResult(result);
+                return result.success() ? 0 : 1;
+            }
         }
     }
 

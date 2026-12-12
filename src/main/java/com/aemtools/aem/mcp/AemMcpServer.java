@@ -105,7 +105,9 @@ public class AemMcpServer {
         try {
           JsonNode request = mapper.readTree(line);
           JsonNode response = handleRequest(request);
-          out.println(mapper.writeValueAsString(response));
+          if (response != null) {
+            out.println(mapper.writeValueAsString(response));
+          }
         } catch (Exception e) {
           ObjectNode error = createErrorResponse(null, -32700, "Parse error: " + e.getMessage());
           out.println(mapper.writeValueAsString(error));
@@ -121,18 +123,31 @@ public class AemMcpServer {
     JsonNode params = request.get("params");
     JsonNode id = request.get("id");
 
+    // JSON-RPC notifications (no id, e.g. notifications/initialized) must never get a response.
+    if (id == null || id.isNull()) {
+      return null;
+    }
+
     try {
       Object result = switch (method) {
         case "initialize" -> handleInitialize(params);
         case "tools/list" -> handleToolsList();
         case "tools/call" -> handleToolsCall(params);
         case "ping" -> Map.of();
-        default -> throw new IllegalArgumentException("Unknown method: " + method);
+        default -> throw new MethodNotFoundException(method);
       };
 
       return createSuccessResponse(id, result);
+    } catch (MethodNotFoundException e) {
+      return createErrorResponse(id, -32601, e.getMessage());
     } catch (Exception e) {
       return createErrorResponse(id, -32603, e.getMessage());
+    }
+  }
+
+  private static final class MethodNotFoundException extends Exception {
+    MethodNotFoundException(String method) {
+      super("Method not found: " + method);
     }
   }
 
@@ -498,7 +513,7 @@ public class AemMcpServer {
             "path", prop("string", "Content path to search under (default /content)", false),
             "type", prop("string", "Primary node type filter, e.g. cq:Page or dam:Asset", false),
             "params", prop("string", "Comma-separated extra Query Builder key=value parameters, e.g. property=cq:tags,property.value=geo:us", false),
-            "limit", prop("integer", "Max hits (0 = unbounded with guessTotal)", false)
+            "limit", prop("integer", "Max hits (0 = unbounded)", false)
         )));
 
     tools.add(buildTool("aem_jcr_get", "Read a JCR node as JSON (node renderer with depth)",
@@ -1075,8 +1090,9 @@ public class AemMcpServer {
     return Map.of(
         "path", path,
         "published", status.isPublished(),
+        "lastAction", nullSafe(status.getLastAction()),
         "lastPublished", nullSafe(status.getLastPublished()),
-        "replicationCount", status.getReplicationCount()
+        "lastPublishedBy", nullSafe(status.getLastPublishedBy())
     );
   }
 

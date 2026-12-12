@@ -8,6 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Screens Siren inventory, Guides preset discovery and translation/output
+  commands, and a Sites language-copy readiness check.
+- A multilingual release preflight recipe and emulator demo. CI exercises a
+  missing language copy, fixture repair, and clean rerun.
+- A standalone `emulator` command with loopback HTTP, health and capability
+  endpoints, memory or persistent storage, JSON seed fixtures, Sling-style
+  content mutations and rendering, Sites reads, and a Query Builder subset.
+- A `recipe content-review` workflow and sample fixture. The recipe discovers
+  pages, checks titles, previews review decisions, and optionally writes and
+  verifies changed review statuses.
+- A one-command emulator and content review demo using an isolated local
+  profile. The Maven workflow smoke-tests the packaged CLI with the same runner.
+
 - `openapi` command — OpenAPI-driven exploration and mock generation. Loads
   OpenAPI 3 specs (YAML/JSON, URL or local file) and synthesizes example
   responses from their schemas (explicit `example`/`examples`/`default`
@@ -85,6 +98,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   enforcement, and PackMgr availability/restrictions on Cloud Service author.
 
 ### Fixed
+- Translate `query run --limit 0` to Adobe's documented `p.limit=-1` for
+  unbounded Query Builder searches. The content review recipe uses URL-encoded
+  Sling POST properties for writes.
 - `aem_recipe_content_backup` (and the `content-backup` recipe) failed live
   with a 404: `PackagesApi.recreate` posted a JSON `cmd=recreate` request to
   `/crx/packmgr/service.jsp/{group}/{name}`, but the AEM 6.5 PackMgr servlet
